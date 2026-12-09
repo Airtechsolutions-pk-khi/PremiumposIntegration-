@@ -10,6 +10,16 @@
         "${workspaceFolder}/PremiumposIntegrationApi/PremiumposIntegrationApi.csproj"
       ],
       "problemMatcher": "$msCompile"
+    },
+    {
+      "label": "test Premium POS Integration API",
+      "command": "dotnet",
+      "type": "process",
+      "args": [
+        "test",
+        "${workspaceFolder}/PremiumposIntegrationApi.Tests/PremiumposIntegrationApi.Tests.csproj"
+      ],
+      "problemMatcher": "$msCompile"
     }
   ]
 }

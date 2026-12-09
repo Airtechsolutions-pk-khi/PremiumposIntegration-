@@ -30,9 +30,14 @@ public class Payment
 
     public string? ProviderPaymentId { get; set; }
 
+    public string? ProviderInvoiceId { get; set; }
+
+    public string CountryCode { get; set; } = "SA";
+
     public decimal Amount { get; set; }
 
-    public string? TenantId { get; set; }
+    [Required]
+    public string TenantId { get; set; } = string.Empty;
 
     public string Currency { get; set; } = "SAR";
 
