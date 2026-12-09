@@ -26,6 +26,10 @@ builder.Services.AddHttpClient("foodCarrier", client =>
 {
     client.BaseAddress = new Uri(builder.Configuration["FoodCarrier:BaseUrl"] ?? "https://foodcarrier.yourdomain.com");
 });
+builder.Services.AddHttpClient("odoo", client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(builder.Configuration.GetValue<int>("Odoo:RequestTimeoutSeconds", 60));
+});
 
 
 
@@ -37,6 +41,8 @@ builder.Services.AddScoped<LeajlakClient>();
 builder.Services.AddScoped<TenantSecretKeyValidator>();
 builder.Services.AddScoped<PaymentService>();
 builder.Services.AddScoped<DeliveryService>();
+builder.Services.AddScoped<OdooClient>();
+builder.Services.AddScoped<AccountingService>();
 
 
 builder.Services.AddScoped<PaymentRepository>();
