@@ -6,6 +6,7 @@ public class PaymentService
 {
     private readonly PaymentRepository _payments;
     private readonly MoyassarClient _moyassarClient;
+    private readonly MyFatoorahClient _myFatoorahClient;
     private readonly IConfiguration _configuration;
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly HttpClient _foodCarrierClient;
@@ -13,11 +14,13 @@ public class PaymentService
     public PaymentService(
         PaymentRepository payments,
         MoyassarClient moyassarClient,
+        MyFatoorahClient myFatoorahClient,
         IConfiguration configuration,
         IHttpClientFactory httpClientFactory)
     {
         _payments = payments;
         _moyassarClient = moyassarClient;
+        _myFatoorahClient = myFatoorahClient;
         _configuration = configuration;
         _httpClientFactory = httpClientFactory;
 
@@ -25,6 +28,11 @@ public class PaymentService
         _foodCarrierClient.BaseAddress = new Uri(_configuration["FoodCarrier:BaseUrl"]);
         _foodCarrierClient.DefaultRequestHeaders.Add("X-Internal-Secret", _configuration["FoodCarrier:ApiKey"]);
     }
+
+
+    ///// ////////////My Fatoorah/////////////////////////
+
+
 
     public async Task<(string PaymentId, string RedirectUrl)> CreateInvoiceForOrderAsync(
       string orderId, decimal amountSar, string currency,
@@ -66,6 +74,83 @@ public class PaymentService
         return (payment.Id.ToString(), invoice.Url);
     }
 
+    public async Task SyncFromVerifiedMyFatoorahPaymentAsync(MyFatoorahClient.PaymentDetails details)
+    {
+        // Prefer InvoiceId (stable), fall back to paymentId.
+        var payment = await _payments.GetByProviderInvoiceIdAsync(details.InvoiceId);
+
+        if (payment == null) return;
+
+        // Never downgrade a Paid payment (doc golden rule).
+        if (payment.Status == PaymentStatus.Paid) return;
+
+        var newStatus = MapMyFatoorahStatus(details.InvoiceStatus, details.TransactionStatus);
+
+        // Amount/currency sanity check — only mark Paid if it matches what we stored.
+        if (newStatus == PaymentStatus.Paid &&
+     (details.Amount is null || details.Amount.Value != payment.Amount))
+        {
+            return; // don't flip to Paid on amount mismatch
+        }
+
+        payment.Status = newStatus;
+        await _payments.UpdateStatusAsync(payment.Id, newStatus);
+
+        var orderId = payment.OrderId;
+        await _foodCarrierClient.PutAsync(
+            $"orders/{orderId}/payment-status",
+            JsonContent.Create(new { ProviderPaymentId = details.PaymentId, Status = newStatus.ToString().ToLower() }));
+    }
+
+    private static PaymentStatus MapMyFatoorahStatus(string? invoiceStatus, string? transactionStatus) =>
+        (string.Equals(invoiceStatus, "PAID", StringComparison.OrdinalIgnoreCase) &&
+         string.Equals(transactionStatus, "SUCCESS", StringComparison.OrdinalIgnoreCase))
+            ? PaymentStatus.Paid
+            : (string.Equals(transactionStatus, "FAILED", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(transactionStatus, "CANCELED", StringComparison.OrdinalIgnoreCase))
+                ? PaymentStatus.Failed
+                : PaymentStatus.Pending;
+
+
+
+
+
+    ///// ////////////Moyassar /////////////////////////
+
+    public async Task<(string PaymentId, string RedirectUrl)> CreateMyFatoorahPaymentForOrderAsync(
+    string orderId,
+    decimal amountSar,
+    string currency,          // "SAR"
+    string paymentMethod,     // ApiName from GET /v3/payment-methods, e.g. "CARD"
+    string? returnUrlOverride = null)
+    {
+        var returnUrl = !string.IsNullOrWhiteSpace(returnUrlOverride)
+            ? returnUrlOverride
+            : $"{_configuration["Moyassar:FrontendBaseUrl"]}/payment/result?orderId={orderId}";
+
+        // Use a stable external identifier = your orderId, so webhook can map back.
+        var checkout = await _myFatoorahClient.CreatePaymentAsync(
+            countryCode: "SA",
+            externalIdentifier: orderId,
+            amount: amountSar,
+            currency: currency,
+            paymentMethod: paymentMethod,
+            returnUrl: returnUrl);
+
+        var payment = new Payment
+        {
+            OrderId = orderId,
+            ProviderInvoiceId = checkout.InvoiceId,
+            Amount = amountSar,
+            Status = PaymentStatus.Pending,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        var newId = await _payments.CreateAsync(payment);
+        payment.Id = newId;
+
+        return (payment.Id.ToString(), checkout.PaymentUrl);
+    }
     public async Task SyncFromVerifiedInvoiceAsync(MoyasarInvoice invoice)
     {
         var payment = await _payments.GetByProviderInvoiceIdAsync(invoice.Id);
@@ -134,155 +219,4 @@ public class PaymentService
 
         return refundResult;
     }
-
-    //public record PaymentCreationResult(Payment Payment, string? RedirectUrl, bool IsSuccess, string? ErrorMessage, string SerializedLog);
-
-    //public async Task<PaymentCreationResult> CreatePaymentForOrderAsync(
-    //    string orderId, 
-    //    decimal amount, 
-    //    string returnUrl, 
-    //    string? tenantId,
-    //    CardDetails cardDetails)
-    //{
-    //    try
-    //    {
-    //        var result = await _moyassarClient.CreatePaymentAsync(orderId, amount, returnUrl, tenantId, cardDetails);
-
-    //        var payment = new Payment
-    //        {
-    //            OrderId = orderId,
-    //            Amount = amount,
-    //            Currency = "SAR",
-    //            ProviderPaymentId = result.ProviderPaymentId,
-    //            TenantId = tenantId,
-    //            Status = result.IsSuccess ? PaymentStatus.Pending : PaymentStatus.Failed,
-    //            Metadata = $"returnUrl:{returnUrl};tenantId:{tenantId}"
-    //        };
-
-    //        _dbContext.Payments.Add(payment);
-    //        await _dbContext.SaveChangesAsync();
-
-    //        _dbContext.PaymentLogs.Add(new PaymentLog
-    //        {
-    //            PaymentId = payment.Id,
-    //            Operation = "create",
-    //            Provider = "moyassar",
-    //            Status = result.IsSuccess ? "success" : "failed",
-    //            Message = result.IsSuccess ? "Payment initiation succeeded." : result.ErrorMessage ?? "Payment initiation failed.",
-    //            SerializedLog = result.SerializedLog
-    //        });
-
-    //        await _dbContext.SaveChangesAsync();
-    //        return new PaymentCreationResult(payment, result.RedirectUrl, result.IsSuccess, result.ErrorMessage, result.SerializedLog);
-    //    }
-    //    catch (Exception ex)
-    //    {
-    //        var failedPayment = new Payment
-    //        {
-    //            OrderId = orderId,
-    //            Amount = amount,
-    //            Currency = "SAR",
-    //            TenantId = tenantId,
-    //            Status = PaymentStatus.Failed,
-    //            Metadata = $"returnUrl:{returnUrl};tenantId:{tenantId}"
-    //        };
-
-    //        _dbContext.Payments.Add(failedPayment);
-    //        await _dbContext.SaveChangesAsync();
-
-    //        var failureLog = JsonSerializer.Serialize(new
-    //        {
-    //            @event = "payment.create.exception",
-    //            orderId,
-    //            amount,
-    //            returnUrl,
-    //            error = ex.Message,
-    //            timestamp = DateTime.UtcNow
-    //        });
-
-    //        _dbContext.PaymentLogs.Add(new PaymentLog
-    //        {
-    //            PaymentId = failedPayment.Id,
-    //            Operation = "create",
-    //            Provider = "moyassar",
-    //            Status = "failed",
-    //            Message = ex.Message,
-    //            SerializedLog = failureLog
-    //        });
-
-    //        await _dbContext.SaveChangesAsync();
-    //        return new PaymentCreationResult(failedPayment, null, false, ex.Message, failureLog);
-    //    }
-    //}
-
-    //// MarkPaidAsync and MarkFailedAsync methods remain the same
-    //public async Task<bool> MarkPaidAsync(string providerPaymentId)
-    //{
-    //    var payment = _dbContext.Payments.FirstOrDefault(p => p.ProviderPaymentId == providerPaymentId);
-    //    if (payment is null)
-    //    {
-    //        return false;
-    //    }
-
-    //    payment.Status = PaymentStatus.Paid;
-    //    await _dbContext.SaveChangesAsync();
-
-    //    var logPayload = JsonSerializer.Serialize(new
-    //    {
-    //        @event = "payment.finalized",
-    //        provider = "moyassar",
-    //        providerPaymentId,
-    //        orderId = payment.OrderId,
-    //        status = "paid",
-    //        timestamp = DateTime.UtcNow
-    //    });
-
-    //    _dbContext.PaymentLogs.Add(new PaymentLog
-    //    {
-    //        PaymentId = payment.Id,
-    //        Operation = "webhook",
-    //        Provider = "moyassar",
-    //        Status = "success",
-    //        Message = "Payment marked as paid from webhook.",
-    //        SerializedLog = logPayload
-    //    });
-
-    //    await _dbContext.SaveChangesAsync();
-    //    return true;
-    //}
-
-    //public async Task<bool> MarkFailedAsync(string providerPaymentId, string? reason)
-    //{
-    //    var payment = _dbContext.Payments.FirstOrDefault(p => p.ProviderPaymentId == providerPaymentId);
-    //    if (payment is null)
-    //    {
-    //        return false;
-    //    }
-
-    //    payment.Status = PaymentStatus.Failed;
-    //    await _dbContext.SaveChangesAsync();
-
-    //    var logPayload = JsonSerializer.Serialize(new
-    //    {
-    //        @event = "payment.failed",
-    //        provider = "moyassar",
-    //        providerPaymentId,
-    //        reason,
-    //        orderId = payment.OrderId,
-    //        timestamp = DateTime.UtcNow
-    //    });
-
-    //    _dbContext.PaymentLogs.Add(new PaymentLog
-    //    {
-    //        PaymentId = payment.Id,
-    //        Operation = "webhook",
-    //        Provider = "moyassar",
-    //        Status = "failed",
-    //        Message = reason ?? "Payment marked as failed from webhook.",
-    //        SerializedLog = logPayload
-    //    });
-
-    //    await _dbContext.SaveChangesAsync();
-    //    return true;
-    //}
 }

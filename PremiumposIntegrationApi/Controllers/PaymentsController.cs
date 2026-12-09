@@ -13,13 +13,77 @@ public class PaymentsController : ControllerBase
 {
     private readonly PaymentService _paymentService;
     private readonly MoyassarClient _moyassarClient;
+    private readonly MyFatoorahClient _myFatoorahClient;
 
-    public PaymentsController(PaymentService paymentService, MoyassarClient moyassarClient)
+    public PaymentsController(PaymentService paymentService, MoyassarClient moyassarClient, MyFatoorahClient myFatoorahClient)
     {
         _paymentService = paymentService;
         _moyassarClient = moyassarClient;
+        _myFatoorahClient = myFatoorahClient;
     }
 
+
+    /// ///////////////////////My Fatoorah///////////////////////////////////
+    [HttpPost("myfatoorah/create")]
+    public async Task<IActionResult> CreateMyFatoorahPayment([FromBody] CreateMyFatoorahRequest request)
+    {
+        try
+        {
+            // Amount must come from DB/cart, not the client. For demo/testing assume request.Amount is trusted server-side.
+            var result = await _paymentService.CreateMyFatoorahPaymentForOrderAsync(
+                request.OrderId,
+                request.Amount,
+                request.Currency ?? "SAR",
+                request.PaymentMethod,        // ApiName from GET /v3/payment-methods
+                request.ReturnUrl);
+
+            return Ok(new
+            {
+                success = true,
+                status = "pending",
+                provider = "myfatoorah",
+                paymentId = result.PaymentId,
+                redirectUrl = result.RedirectUrl
+            });
+        }
+        catch (Exception ex)
+        {
+            return StatusCode(500, new { success = false, status = "failed", message = "Could not initiate MyFatoorah payment.", error = ex.Message });
+        }
+    }
+
+    [HttpPost("myfatoorah/webhook")]
+    [AllowAnonymous]
+    public async Task<IActionResult> MyFatoorahWebhook()
+    {
+        using var ms = new MemoryStream();
+        await Request.Body.CopyToAsync(ms);
+        var body = ms.ToArray();
+
+        // MyFatoorah sends the HMAC in a header named "MyFatoorah-Signature".
+        var signature = Request.Headers["MyFatoorah-Signature"].ToString();
+
+        if (!_myFatoorahClient.TryVerifyWebhook(body, signature, out var notice) || notice is null)
+            return Unauthorized();
+
+        // Re-fetch live from MyFatoorah so the webhook body is never the source of truth (same rule as Moyasar).
+        var details = await _myFatoorahClient.GetPaymentDetailsAsync(notice.CountryCode, notice.PaymentId!);
+        await _paymentService.SyncFromVerifiedMyFatoorahPaymentAsync(details);
+
+        return Ok();
+    }
+
+    public record CreateMyFatoorahRequest(
+        string OrderId,
+        decimal Amount,
+        string? Currency,
+        string PaymentMethod,
+        string? ReturnUrl);
+
+
+
+
+    /// ///////////////////////Moyassar///////////////////////////////////
 
     [HttpPost("invoice/create")]
     public async Task<IActionResult> CreateInvoice([FromBody] CreateInvoiceRequest request)

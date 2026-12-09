@@ -12,6 +12,15 @@ builder.Services.AddHttpClient("moyassar", client =>
     client.BaseAddress = new Uri(builder.Configuration["Moyassar:BaseUrl"] ?? "https://api.moyasar.com/");
 });
 
+// NEW: MyFatoorah http client (MyFatoorahClient calls CreateClient("myfatoorah"))
+builder.Services.AddHttpClient("myfatoorah", client =>
+{
+    // BaseAddress is supplied per-request from MyFatoorah:Countries:{CC}:BaseUrl,
+    // so we only need a sane timeout here.
+    client.Timeout = TimeSpan.FromSeconds(
+        builder.Configuration.GetValue<int>("MyFatoorah:RequestTimeoutSeconds", 60));
+});
+
 builder.Services.AddHttpClient("leajlak", client =>
 {
     client.BaseAddress = new Uri(builder.Configuration["Leajlak:BaseUrl"] ?? "https://staging.4ulogistic.com");
@@ -36,6 +45,8 @@ builder.Services.AddHttpClient("odoo", client =>
 builder.Services.AddSingleton<DbConnectionFactory>();
 
 builder.Services.AddScoped<MoyassarClient>();
+builder.Services.AddScoped<MyFatoorahClient>();              // NEW: needed by PaymentService
+builder.Services.AddScoped<MyFatoorahPaymentProvider>();    // NEW: IPaymentProvider implementation
 builder.Services.AddScoped<RedboxClient>();
 builder.Services.AddScoped<LeajlakClient>();
 builder.Services.AddScoped<TenantSecretKeyValidator>();
@@ -47,7 +58,6 @@ builder.Services.AddScoped<AccountingService>();
 
 builder.Services.AddScoped<PaymentRepository>();
 builder.Services.AddScoped<ShipmentRepository>();
-
 
 
 
