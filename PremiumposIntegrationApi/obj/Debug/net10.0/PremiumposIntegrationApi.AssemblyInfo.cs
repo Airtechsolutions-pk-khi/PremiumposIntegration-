@@ -14,7 +14,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("PremiumposIntegrationApi")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+f3bb5ccc0aff84594f06672f8a1b95c47a7aabaf")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+a02a29334f0e1cfc18279d2e927e1f2af2cfb711")]
 [assembly: System.Reflection.AssemblyProductAttribute("PremiumposIntegrationApi")]
 [assembly: System.Reflection.AssemblyTitleAttribute("PremiumposIntegrationApi")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

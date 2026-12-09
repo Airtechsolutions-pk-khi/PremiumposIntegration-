@@ -2,30 +2,22 @@
   "info": {
     "_postman_id": "2699f0ec-4940-4da8-b79c-e1d9d38e0ff6",
     "name": "Premium POS Integration API",
-    "description": "Requests for the local Premium POS Integration API. Set the collection variables or import the accompanying environment before sending requests.",
+    "description": "Requests for the local Premium POS Integration API. Import the accompanying environment and configure test credentials.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
-    {
-      "key": "baseUrl",
-      "value": "https://localhost:7196",
-      "type": "string"
-    },
-    {
-      "key": "secretKey",
-      "value": "replace-with-your-20-character-key",
-      "type": "string"
-    },
-    {
-      "key": "moyassarWebhookSecret",
-      "value": "demo-webhook-secret",
-      "type": "string"
-    },
-    {
-      "key": "redboxWebhookSecret",
-      "value": "demo-webhook-secret",
-      "type": "string"
-    }
+    { "key": "baseUrl", "value": "https://localhost:7196", "type": "string" },
+    { "key": "secretKey", "value": "replace-with-your-20-character-key", "type": "string" },
+    { "key": "moyassarWebhookSecret", "value": "replace-with-moyassar-webhook-secret", "type": "string" },
+    { "key": "saWebhookSecret", "value": "replace-with-sa-webhook-secure-key", "type": "string" },
+    { "key": "bhWebhookSecret", "value": "replace-with-bh-webhook-secure-key", "type": "string" },
+    { "key": "redboxWebhookSecret", "value": "replace-with-redbox-webhook-secret", "type": "string" },
+    { "key": "provider", "value": "myfatoorah", "type": "string" },
+    { "key": "countryCode", "value": "SA", "type": "string" },
+    { "key": "paymentMethod", "value": "CARD", "type": "string" },
+    { "key": "localPaymentId", "value": "replace-after-create", "type": "string" },
+    { "key": "invoiceId", "value": "replace-after-create", "type": "string" },
+    { "key": "providerPaymentId", "value": "replace-after-customer-payment", "type": "string" }
   ],
   "item": [
     {
@@ -48,35 +40,133 @@
       "name": "Payments",
       "item": [
         {
+          "name": "Get payment methods",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "X-Secret-Key", "value": "{{secretKey}}", "type": "text" }
+            ],
+            "url": "{{baseUrl}}/api/payments/methods?provider={{provider}}&countryCode={{countryCode}}"
+          }
+        },
+        {
           "name": "Create payment",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const result = pm.response.json();",
+                  "  pm.collectionVariables.set('localPaymentId', result.paymentId);",
+                  "  pm.collectionVariables.set('invoiceId', result.invoiceId);",
+                  "pm.collectionVariables.set('provider', result.provider);",
+                  "  if (result.providerPaymentId) pm.collectionVariables.set('providerPaymentId', result.providerPaymentId);",
+                  "}"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "POST",
             "header": [
-              {
-                "key": "X-Secret-Key",
-                "value": "{{secretKey}}",
-                "type": "text"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json",
-                "type": "text"
-              }
+              { "key": "X-Secret-Key", "value": "{{secretKey}}", "type": "text" },
+              { "key": "Content-Type", "value": "application/json", "type": "text" }
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"orderId\": \"ORDER-1001\",\n  \"amount\": 125.50,\n  \"returnUrl\": \"https://example.com/payment/complete\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
+              "raw": "{\n  \"orderId\": \"ORDER-1001\",\n  \"amount\": 125.50,\n  \"provider\": \"{{provider}}\",\n  \"countryCode\": \"{{countryCode}}\",\n  \"paymentMethod\": \"{{paymentMethod}}\",\n  \"returnUrl\": \"https://example.com/payment/complete\"\n}",
+              "options": { "raw": { "language": "json" } }
             },
             "url": "{{baseUrl}}/api/payments/create"
           }
         },
         {
-          "name": "Moyassar webhook — paid",
+          "name": "Create Moyassar payment",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  const result = pm.response.json();",
+                  "  pm.collectionVariables.set('localPaymentId', result.paymentId);",
+                  "  pm.collectionVariables.set('providerPaymentId', result.providerPaymentId);",
+                  "  pm.collectionVariables.set('provider', result.provider);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "X-Secret-Key", "value": "{{secretKey}}", "type": "text" },
+              { "key": "Content-Type", "value": "application/json", "type": "text" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"orderId\": \"ORDER-1002\",\n  \"amount\": 125.50,\n  \"provider\": \"moyassar\",\n  \"countryCode\": \"SA\",\n  \"returnUrl\": \"https://example.com/payment/complete\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/payments/create"
+          }
+        },
+        {
+          "name": "Verify payment after return",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "X-Secret-Key", "value": "{{secretKey}}", "type": "text" },
+              { "key": "Content-Type", "value": "application/json", "type": "text" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"paymentId\": \"{{localPaymentId}}\",\n  \"providerPaymentId\": \"{{providerPaymentId}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/payments/verify"
+          }
+        },
+        {
+          "name": "MyFatoorah webhook — paid (signed test event)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const raw = pm.variables.replaceIn(pm.request.body.raw);",
+                  "const payload = JSON.parse(raw);",
+                  "const invoice = payload.Data.Invoice;",
+                  "const transaction = payload.Data.Transaction;",
+                  "const canonical = `Invoice.Id=${invoice.Id || ''},Invoice.Status=${invoice.Status || ''},Transaction.Status=${transaction.Status || ''},Transaction.PaymentId=${transaction.PaymentId || ''},Invoice.ExternalIdentifier=${invoice.ExternalIdentifier || ''}`;",
+                  "const country = payload.Event.CountryIsoCode;",
+                  "const secretName = country === 'BHR' ? '{{bhWebhookSecret}}' : '{{saWebhookSecret}}';",
+                  "const secret = pm.variables.replaceIn(secretName);",
+                  "const signature = CryptoJS.HmacSHA256(canonical, secret).toString(CryptoJS.enc.Base64);",
+                  "pm.request.headers.upsert({ key: 'MyFatoorah-Signature', value: signature });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json", "type": "text" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"Event\": {\n    \"Code\": 1,\n    \"Name\": \"PAYMENT_STATUS_CHANGED\",\n    \"CountryIsoCode\": \"SAU\",\n    \"CreationDate\": \"2026-01-01T00:00:00Z\",\n    \"Reference\": \"POSTMAN-TEST\"\n  },\n  \"Data\": {\n    \"Invoice\": {\n      \"Id\": \"{{invoiceId}}\",\n      \"Status\": \"PAID\",\n      \"ExternalIdentifier\": \"{{localPaymentId}}\"\n    },\n    \"Transaction\": {\n      \"Status\": \"SUCCESS\",\n      \"PaymentId\": \"{{providerPaymentId}}\"\n    }\n  }\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": "{{baseUrl}}/api/webhooks/myfatoorah"
+          }
+        },
+        {
+          "name": "Moyassar webhook — paid (signed test event)",
           "event": [
             {
               "listen": "prerequest",
@@ -94,25 +184,12 @@
           "request": {
             "method": "POST",
             "header": [
-              {
-                "key": "X-Secret-Key",
-                "value": "{{secretKey}}",
-                "type": "text"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json",
-                "type": "text"
-              }
+              { "key": "Content-Type", "value": "application/json", "type": "text" }
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"id\": \"replace-with-provider-payment-id\",\n  \"status\": \"paid\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
+              "raw": "{\n  \"id\": \"{{providerPaymentId}}\",\n  \"status\": \"paid\"\n}",
+              "options": { "raw": { "language": "json" } }
             },
             "url": "{{baseUrl}}/api/payments/webhook"
           }
@@ -127,20 +204,13 @@
           "request": {
             "method": "POST",
             "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json",
-                "type": "text"
-              }
+              { "key": "X-Secret-Key", "value": "{{secretKey}}", "type": "text" },
+              { "key": "Content-Type", "value": "application/json", "type": "text" }
             ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"orderId\": \"ORDER-1001\",\n  \"recipient\": \"Customer name\",\n  \"address\": \"Full delivery address\",\n  \"weightKg\": 1.5\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
+              "options": { "raw": { "language": "json" } }
             },
             "url": "{{baseUrl}}/api/deliveries/create"
           }
@@ -164,20 +234,12 @@
           "request": {
             "method": "POST",
             "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json",
-                "type": "text"
-              }
+              { "key": "Content-Type", "value": "application/json", "type": "text" }
             ],
             "body": {
               "mode": "raw",
               "raw": "{\n  \"id\": \"replace-with-provider-shipment-id\",\n  \"status\": \"delivered\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
+              "options": { "raw": { "language": "json" } }
             },
             "url": "{{baseUrl}}/api/deliveries/webhook"
           }
