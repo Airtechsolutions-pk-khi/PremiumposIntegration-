@@ -34,8 +34,8 @@ public class PaymentsController : ControllerBase
                 request.OrderId,
                 request.Amount,
                 request.Currency ?? "SAR",
+                request.PaymentMethod,
                 request.CountryCode,
-                request.PaymentMethod,        // ApiName from GET /v3/payment-methods
                 request.ReturnUrl);
 
             return Ok(new

@@ -348,6 +348,7 @@ public sealed class MyFatoorahClient
         {
             "SA" or "SAU" => "SA",
             "BH" or "BHR" => "BH",
+            "KW" or "KWT" => "KW", // <-- ADD THIS
             _ => null
         };
     }
