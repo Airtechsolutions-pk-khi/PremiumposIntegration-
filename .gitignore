@@ -3,5 +3,53 @@
 ################################################################################
 
 /PremiumposIntegrationApi/appsettings.json
-/.vs
-/PremiumposIntegrationApi/obj/Debug/net9.0
+/.vs/
+
+# .NET build output
+[Bb]in/
+[Oo]bj/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+
+# User-specific files
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Test results and coverage
+TestResults/
+*.trx
+*.coverage
+*.coveragexml
+coverage/
+.coverage/
+
+# NuGet
+*.nupkg
+*.snupkg
+.nuget/
+packages/
+
+# IDEs
+.idea/
+*.sln.iml
+.vscode/
+
+# Logs and temporary files
+*.log
+logs/
+*.tmp
+*.temp
+*.bak
+
+# Publish output
+publish/
+PublishProfiles/
+
+# Operating system files
+.DS_Store
+Thumbs.db
+ehthumbs.db
