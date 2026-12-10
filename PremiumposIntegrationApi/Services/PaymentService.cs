@@ -122,6 +122,7 @@ public class PaymentService
     decimal amountSar,
     string currency,          // "SAR"
     string paymentMethod,     // ApiName from GET /v3/payment-methods, e.g. "CARD"
+    string countryCode,       // "SA"
     string? returnUrlOverride = null)
     {
         var returnUrl = !string.IsNullOrWhiteSpace(returnUrlOverride)
@@ -130,7 +131,7 @@ public class PaymentService
 
         // Use a stable external identifier = your orderId, so webhook can map back.
         var checkout = await _myFatoorahClient.CreatePaymentAsync(
-            countryCode: "SA",
+            countryCode: countryCode,
             externalIdentifier: orderId,
             amount: amountSar,
             currency: currency,

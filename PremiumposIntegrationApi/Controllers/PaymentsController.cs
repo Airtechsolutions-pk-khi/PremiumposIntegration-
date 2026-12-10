@@ -34,6 +34,7 @@ public class PaymentsController : ControllerBase
                 request.OrderId,
                 request.Amount,
                 request.Currency ?? "SAR",
+                request.CountryCode,
                 request.PaymentMethod,        // ApiName from GET /v3/payment-methods
                 request.ReturnUrl);
 
@@ -76,6 +77,7 @@ public class PaymentsController : ControllerBase
     public record CreateMyFatoorahRequest(
         string OrderId,
         decimal Amount,
+        string CountryCode,
         string? Currency,
         string PaymentMethod,
         string? ReturnUrl);

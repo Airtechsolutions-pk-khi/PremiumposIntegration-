@@ -337,7 +337,8 @@ public sealed class MyFatoorahClient
         {
             "SA" or "SAU" => "SA",
             "BH" or "BHR" => "BH",
-            _ => throw new ArgumentException("Supported MyFatoorah countries are SA and BH.", nameof(countryCode))
+            "KW" or "KWT" => "KW", // <-- ADD THIS FOR YOUR TEST
+            _ => throw new ArgumentException("Supported MyFatoorah countries are SA, BH, and KW.", nameof(countryCode))
         };
     }
 
